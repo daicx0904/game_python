@@ -22,6 +22,14 @@ uv sync
 uv run python game/main.py
 ```
 
+画面默认按 1.5 倍放大摄像头。如需更大画面（例如 1920×1080 屏幕配 540×540 摄像头），用 `--scale`：
+
+```bash
+uv run python game/main.py --scale 2.0
+```
+
+也可指定摄像头：`uv run python game/main.py --camera 1`。游戏元素（蛇、食物、障碍物）为固定屏幕像素，放大系数只放大画面，不会把它们一起等比放大。
+
 运行后可用键位：`空格` 开始，`q` 退出，`b` 返回主菜单，`r`（结束画面）重开，`t`/`y` 调整捏合阈值。
 
 ## 可选：AI 实时出题

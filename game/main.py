@@ -28,6 +28,24 @@ def _load_font(size: int):
     return pg.font.Font(None, size)
 
 
+# —— 游戏元素尺寸（屏幕像素，固定，不随放大系数缩放）——
+SEGMENT_DISTANCE = 20        # 初始蛇身点间距
+HEAD_RADIUS = 12             # 蛇头半径（碰撞与绘制共用）
+FOOD_RADIUS = 12             # 食物半径
+SNAKE_LINE_WIDTH = 10        # 蛇身线宽
+WALL_THICKNESS = 6           # 边界墙厚度
+SNAKE_HEAD_CLEARANCE = 120   # 生成障碍物时蛇头周围保留的空白半径
+OBSTACLE_GAP = 24            # 障碍物与蛇身/障碍物之间的最小间隙
+
+
+def _obstacle_center(o):
+    return (o.x + o.width // 2, o.y + o.height // 2)
+
+
+def _obstacle_radius(o):
+    return min(o.width, o.height) // 2
+
+
 class Obstacle:
     def __init__(self, x, y, width, height, obstacle_type="rectangle"):
         self.x = x
@@ -85,10 +103,10 @@ class SnakeGame:
         self.scale_factor = scale_factor
         self.base_width = width
         self.base_height = height
+        # 世界坐标 = 摄像头分辨率 × 放大系数（仅用于窗口与背景缩放）
         self.width = int(width * scale_factor)
         self.height = int(height * scale_factor)
 
-        self.max_speed = 20 * scale_factor
         self.pinch_threshold = 20 * scale_factor
         self.pinch_cooldown = 0.5
         self.last_pinch_time = 0
@@ -101,59 +119,37 @@ class SnakeGame:
         self.current_question = None
         self.revive_in_progress = False
         self.game_passed = False
-        self.wall_thickness = 5 * scale_factor
 
         self.foods_eaten_this_level = 0
 
         pg.font.init()
-        font_size_large = max(24, int(36 * scale_factor))
-        font_size_medium = max(18, int(24 * scale_factor))
-        font_size_small = max(14, int(18 * scale_factor))
-
-        self.font_large = _load_font(font_size_large)
-        self.font_medium = _load_font(font_size_medium)
-        self.font_small = _load_font(font_size_small)
+        # 字体固定像素，不随放大系数缩放
+        self.font_large = _load_font(40)
+        self.font_medium = _load_font(24)
+        self.font_small = _load_font(16)
 
         self.line_spacing = 1.5
 
         self.cursor_color = (255, 255, 0)
         self.pinch_active = False
 
-        # 先初始化 snake_pos 和 food_pos
         self.snake_pos = []
         self.food_pos = (0, 0)
 
-        # 然后重置游戏
         self.reset_game()
 
     def reset_game(self):
         self.current_level = 1
         self.obstacles = []
-        self.generate_obstacles()
 
+        # 蛇从画面中心出发，随后障碍物会避开蛇头/蛇身
         start_x, start_y = self.width // 2, self.height // 2
-
-        max_attempts = 200
-        for attempt in range(max_attempts):
-            start_x = random.randint(100, self.width - 100)
-            start_y = random.randint(100, self.height - 100)
-
-            too_close = False
-            for obstacle in self.obstacles:
-                if obstacle.contains_point((start_x, start_y)):
-                    too_close = True
-                    break
-
-            if not too_close:
-                break
-
         self.snake_pos = [(start_x, start_y)]
-
-        segment_distance = 20 * self.scale_factor
         for i in range(1, 3):
-            self.snake_pos.append((start_x - i * segment_distance, start_y))
-
+            self.snake_pos.append((start_x - i * SEGMENT_DISTANCE, start_y))
         self.snake_length = 3
+
+        self.generate_obstacles()
         self.food_pos = self.generate_food()
 
         self.score = 0
@@ -171,141 +167,80 @@ class SnakeGame:
 
     def generate_obstacles(self):
         self.obstacles = []
-        base_count = 2 + self.current_level * random.randint(5, 10)
 
-        safe_radius = 150 * self.scale_factor
-        safe_center = (self.width // 2, self.height // 2)
+        # 数量随关卡线性增长，避免后期过于密集
+        base_count = 4 + self.current_level * 2
 
         for _ in range(base_count):
-            min_size = (
-                20 + self.current_level * random.randint(1, 5)
-            ) * self.scale_factor
-            max_size = (
-                40 + self.current_level * random.randint(5, 10)
-            ) * self.scale_factor
-            width = random.randint(int(min_size), int(max_size))
-            height = random.randint(int(min_size), int(max_size))
+            min_size = 20 + self.current_level * random.randint(1, 4)
+            max_size = 40 + self.current_level * random.randint(4, 8)
+            width = random.randint(min_size, max_size)
+            height = random.randint(min_size, max_size)
 
-            max_attempts = 50
-            obstacle_placed = False
+            for _ in range(60):
+                x = random.randint(30, max(31, self.width - width - 30))
+                y = random.randint(30, max(31, self.height - height - 30))
+                cx, cy = x + width // 2, y + height // 2
+                r = min(width, height) // 2
 
-            for attempt in range(max_attempts):
-                x = random.randint(50, self.width - width - 50)
-                y = random.randint(50, self.height - height - 50)
-
-                obstacle_center = (x + width // 2, y + height // 2)
-                distance_to_safe = (
-                    (obstacle_center[0] - safe_center[0]) ** 2
-                    + (obstacle_center[1] - safe_center[1]) ** 2
-                ) ** 0.5
-
-                if distance_to_safe < safe_radius:
+                # 蛇头周围留出空白，避免生成即死亡
+                if self.snake_pos and self.distance(
+                    (cx, cy), self.snake_pos[0]
+                ) < SNAKE_HEAD_CLEARANCE:
+                    continue
+                # 避开蛇身
+                if any(
+                    self.distance((cx, cy), p) < r + OBSTACLE_GAP
+                    for p in self.snake_pos[1:]
+                ):
+                    continue
+                # 障碍物之间保持间距
+                if any(
+                    self.distance((cx, cy), _obstacle_center(o))
+                    < r + _obstacle_radius(o) + OBSTACLE_GAP
+                    for o in self.obstacles
+                ):
                     continue
 
-                # 检查是否与蛇的位置重叠
-                overlap_with_snake = False
-                for pos in self.snake_pos:
-                    if self.distance((x + width // 2, y + height // 2), pos) < (
-                        min(width, height) // 2 + 50 * self.scale_factor
-                    ):
-                        overlap_with_snake = True
-                        break
+                obstacle_type = "circle" if random.random() < 0.12 else "rectangle"
+                self.obstacles.append(Obstacle(x, y, width, height, obstacle_type))
+                break
 
-                # 检查是否与食物重叠
-                overlap_with_food = False
-                if hasattr(self, "food_pos"):
-                    overlap_with_food = self.distance(
-                        (x + width // 2, y + height // 2), self.food_pos
-                    ) < (min(width, height) // 2 + 30 * self.scale_factor)
-
-                overlap_with_obstacles = any(
-                    self.distance(
-                        (x + width // 2, y + height // 2),
-                        (obs.x + obs.width // 2, obs.y + obs.height // 2),
-                    )
-                    < (
-                        min(width, height) // 2
-                        + min(obs.width, obs.height) // 2
-                        + 20 * self.scale_factor
-                    )
-                    for obs in self.obstacles
-                )
-
-                if (
-                    not overlap_with_snake
-                    and not overlap_with_food
-                    and not overlap_with_obstacles
-                ):
-                    obstacle_type = "rectangle"
-                    if random.random() < self.current_level * 0.08:
-                        obstacle_type = "circle"
-
-                    obstacle = Obstacle(x, y, width, height, obstacle_type)
-                    self.obstacles.append(obstacle)
-                    obstacle_placed = True
-                    break
-
-            if not obstacle_placed:
-                continue
-
+        # 第 3 关起四周加墙
         if self.current_level >= 3:
-            border_width = self.wall_thickness
-            self.obstacles.append(Obstacle(0, 0, self.width, border_width))
-            self.obstacles.append(Obstacle(0, 0, border_width, self.height))
-            self.obstacles.append(
-                Obstacle(0, self.height - border_width, self.width, border_width)
-            )
-            self.obstacles.append(
-                Obstacle(self.width - border_width, 0, border_width, self.height)
-            )
+            bw = WALL_THICKNESS
+            self.obstacles.append(Obstacle(0, 0, self.width, bw))
+            self.obstacles.append(Obstacle(0, 0, bw, self.height))
+            self.obstacles.append(Obstacle(0, self.height - bw, self.width, bw))
+            self.obstacles.append(Obstacle(self.width - bw, 0, bw, self.height))
 
+        # 第 5 关中心十字
         if self.current_level == 5:
-            center_x, center_y = self.width // 2, self.height // 2
-            cross_width = 20 * self.scale_factor
-            cross_height = 120 * self.scale_factor
-            self.obstacles.append(
-                Obstacle(
-                    center_x - cross_width // 2,
-                    center_y - cross_height // 2,
-                    cross_width,
-                    cross_height,
-                )
-            )
-            self.obstacles.append(
-                Obstacle(
-                    center_x - cross_height // 2,
-                    center_y - cross_width // 2,
-                    cross_height,
-                    cross_width,
-                )
-            )
+            cx, cy = self.width // 2, self.height // 2
+            w, h = 24, 140
+            self.obstacles.append(Obstacle(cx - w // 2, cy - h // 2, w, h))
+            self.obstacles.append(Obstacle(cx - h // 2, cy - w // 2, h, w))
 
     def generate_food(self):
-        max_attempts = 500
-        for attempt in range(max_attempts):
+        for _ in range(500):
             food_pos = (
-                random.randint(50, self.width - 50),
-                random.randint(50, self.height - 50),
+                random.randint(30, max(31, self.width - 30)),
+                random.randint(30, max(31, self.height - 30)),
             )
-
-            too_close_to_obstacles = False
-            for obstacle in self.obstacles:
-                if obstacle.contains_point(food_pos):
-                    too_close_to_obstacles = True
-                    break
-
-            if too_close_to_obstacles:
+            # 不与障碍物重叠（食物本身占 FOOD_RADIUS）
+            if any(
+                o.distance_to_point(food_pos) < FOOD_RADIUS + 12
+                for o in self.obstacles
+            ):
                 continue
-
-            too_close_to_snake = any(
-                self.distance(food_pos, pos) < 30 * self.scale_factor
-                for pos in self.snake_pos
-            )
-
-            if not too_close_to_snake:
-                return food_pos
-
-        return (self.width // 4, self.height // 4)
+            # 不与蛇身重叠
+            if any(
+                self.distance(food_pos, p) < FOOD_RADIUS + 20
+                for p in self.snake_pos
+            ):
+                continue
+            return food_pos
+        return (self.width // 2, self.height // 2)
 
     def distance(self, pos1, pos2):
         return ((pos1[0] - pos2[0]) ** 2 + (pos1[1] - pos2[1]) ** 2) ** 0.5
@@ -380,8 +315,8 @@ class SnakeGame:
             (self.width // 2 - level_text.get_width() // 2, level_y),
         )
 
-        button_width = max(150, int(200 * self.scale_factor))
-        button_height = max(40, int(60 * self.scale_factor))
+        button_width = 200
+        button_height = 60
         button_y = level_y + int(level_text.get_height() * self.line_spacing * 2)
 
         menu_button_rect = (
@@ -427,16 +362,15 @@ class SnakeGame:
 
                 too_close = False
                 for obstacle in self.obstacles:
-                    if obstacle.contains_point((start_x, start_y)):
+                    if obstacle.distance_to_point((start_x, start_y)) < HEAD_RADIUS + 20:
                         too_close = True
                         break
 
                 if not too_close:
                     self.snake_pos = [(start_x, start_y)]
 
-                    segment_distance = 20 * self.scale_factor
                     for i in range(1, 3):
-                        self.snake_pos.append((start_x - i * segment_distance, start_y))
+                        self.snake_pos.append((start_x - i * SEGMENT_DISTANCE, start_y))
 
                     self.snake_length = 3
                     self.food_pos = self.generate_food()
@@ -474,8 +408,8 @@ class SnakeGame:
             self.last_thumb_pos = thumb_pos
 
         x, y = finger_pos
-        x = max(20 * self.scale_factor, min(self.width - 20 * self.scale_factor, x))
-        y = max(20 * self.scale_factor, min(self.height - 20 * self.scale_factor, y))
+        x = max(20, min(self.width - 20, x))
+        y = max(20, min(self.height - 20, y))
         finger_pos = (x, y)
 
         current_head = self.snake_pos[0]
@@ -483,12 +417,12 @@ class SnakeGame:
         dy = finger_pos[1] - current_head[1]
         dist = self.distance(current_head, finger_pos)
 
-        min_speed = 2 * self.scale_factor
-        max_speed = 8 * self.scale_factor
-        min_dist_threshold = 20 * self.scale_factor
-        max_dist_threshold = 150 * self.scale_factor
+        min_speed = 2
+        max_speed = 8
+        min_dist_threshold = 20
+        max_dist_threshold = 150
 
-        if dist < 3 * self.scale_factor:
+        if dist < 3:
             return
 
         if dist <= min_dist_threshold:
@@ -517,23 +451,20 @@ class SnakeGame:
                 self.game_over = True
                 return
         else:
-            new_x = max(
-                15 * self.scale_factor, min(self.width - 15 * self.scale_factor, new_x)
-            )
-            new_y = max(
-                15 * self.scale_factor, min(self.height - 15 * self.scale_factor, new_y)
-            )
+            new_x = max(15, min(self.width - 15, new_x))
+            new_y = max(15, min(self.height - 15, new_y))
 
         new_head = (new_x, new_y)
 
+        # 以整个蛇头圆作为碰撞体积
         for obstacle in self.obstacles:
-            if obstacle.contains_point(new_head):
+            if obstacle.distance_to_point(new_head) < HEAD_RADIUS:
                 self.game_over = True
                 return
 
         self.update_snake_position(new_head)
 
-        if self.distance(new_head, self.food_pos) < 25 * self.scale_factor:
+        if self.distance(new_head, self.food_pos) < HEAD_RADIUS + FOOD_RADIUS:
             base_score = 10
             level_bonus = self.current_level * 5
             self.score += base_score + level_bonus
@@ -563,47 +494,30 @@ class SnakeGame:
                 color_ratio = i / len(self.snake_pos)
                 color = (0, int(200 * (1 - color_ratio)), 0)
 
-                line_width = max(6, int(12 * self.scale_factor))
-                pg.draw.line(screen, color, start_pos, end_pos, line_width)
+                pg.draw.line(screen, color, start_pos, end_pos, SNAKE_LINE_WIDTH)
 
         if self.snake_pos:
             head_pos = self.snake_pos[0]
-            head_radius = max(8, int(12 * self.scale_factor))
-            pg.draw.circle(screen, (0, 255, 0), head_pos, head_radius)
-            pg.draw.circle(screen, (255, 255, 255), head_pos, head_radius, 2)
+            pg.draw.circle(screen, (0, 255, 0), head_pos, HEAD_RADIUS)
+            pg.draw.circle(screen, (255, 255, 255), head_pos, HEAD_RADIUS, 2)
 
-        food_radius = max(8, int(12 * self.scale_factor))
-        pg.draw.circle(screen, (255, 0, 0), self.food_pos, food_radius)
-        pg.draw.circle(screen, (255, 255, 255), self.food_pos, food_radius, 2)
+        pg.draw.circle(screen, (255, 0, 0), self.food_pos, FOOD_RADIUS)
+        pg.draw.circle(screen, (255, 255, 255), self.food_pos, FOOD_RADIUS, 2)
 
         if finger_pos:
-            cursor_radius = max(15, int(20 * self.scale_factor))
-            pg.draw.circle(screen, (255, 255, 0), finger_pos, cursor_radius, 3)
-            pg.draw.circle(screen, (255, 255, 0), finger_pos, 5)
+            pg.draw.circle(screen, (255, 255, 0), finger_pos, 6)
 
-        score_y = 10
-        score_text = self.font_medium.render(
-            f"分数: {self.score}", True, (255, 255, 255)
-        )
-        screen.blit(score_text, (10, score_y))
-
-        level_y = score_y + int(score_text.get_height() * self.line_spacing)
-        level_text = self.font_medium.render(
-            f"关卡数: {self.current_level}/{self.max_level}", True, (255, 255, 255)
-        )
-        screen.blit(level_text, (10, level_y))
-
-        food_count_y = level_y + int(level_text.get_height() * self.line_spacing)
-        food_count_text = self.font_medium.render(
-            f"当前关卡食物: {self.foods_eaten_this_level}/5", True, (255, 255, 255)
-        )
-        screen.blit(food_count_text, (10, food_count_y))
-
-        revive_y = food_count_y + int(food_count_text.get_height() * self.line_spacing)
-        revive_text = self.font_medium.render(
-            f"复活次数: {self.current_revive_chances}", True, (255, 255, 255)
-        )
-        screen.blit(revive_text, (10, revive_y))
+        # 左上角信息提示（小号字体）
+        hud_x, hud_y = 10, 10
+        for text in (
+            f"分数: {self.score}",
+            f"关卡: {self.current_level}/{self.max_level}",
+            f"本关食物: {self.foods_eaten_this_level}/5",
+            f"复活: {self.current_revive_chances}",
+        ):
+            surf = self.font_small.render(text, True, (255, 255, 255))
+            screen.blit(surf, (hud_x, hud_y))
+            hud_y += int(surf.get_height() * 1.35)
 
         if self.last_finger_pos is None:
             hint_y = self.height - 40
@@ -615,9 +529,7 @@ class SnakeGame:
     def draw_cursor(self, screen, finger_pos):
         if finger_pos:
             color = (0, 255, 0) if self.pinch_active else (255, 255, 0)
-            cursor_radius = max(12, int(15 * self.scale_factor))
-            pg.draw.circle(screen, color, finger_pos, cursor_radius, 3)
-            pg.draw.circle(screen, color, finger_pos, 5)
+            pg.draw.circle(screen, color, finger_pos, 6)
 
     def draw_button(self, screen, text, position, size, is_hovered=False):
         x, y = position
@@ -662,8 +574,8 @@ class SnakeGame:
                 (self.width // 2 - desc_text.get_width() // 2, line_y),
             )
 
-        button_width = max(150, int(200 * self.scale_factor))
-        button_height = max(40, int(60 * self.scale_factor))
+        button_width = 200
+        button_height = 60
 
         last_desc_y = desc_y + len(desc_lines) * int(
             self.font_small.get_height() * self.line_spacing
@@ -710,7 +622,7 @@ class SnakeGame:
             if thumb_pos:
                 dist = self.distance(index_pos, thumb_pos)
 
-                finger_radius = max(8, int(10 * self.scale_factor))
+                finger_radius = 8
                 pg.draw.circle(screen, (255, 0, 0), index_pos, finger_radius, 2)
                 pg.draw.circle(screen, (255, 255, 0), thumb_pos, finger_radius, 2)
 
@@ -767,8 +679,8 @@ class SnakeGame:
             )
 
             options = self.current_question["options"]
-            option_height = max(35, int(50 * self.scale_factor))
-            option_width = max(300, int(400 * self.scale_factor))
+            option_height = 50
+            option_width = 400
             start_y = question_y + int(
                 question_text.get_height() * self.line_spacing * 2
             )
@@ -873,14 +785,14 @@ class SnakeGame:
             )
 
         # 调整按钮大小和位置，改为左右排列并放在屏幕下方
-        button_width = max(120, int(180 * self.scale_factor))
-        button_height = max(35, int(50 * self.scale_factor))
+        button_width = 180
+        button_height = 50
 
         # 计算按钮起始Y坐标，放在屏幕下方
         button_start_y = self.height - 100
 
         # 计算按钮之间的间距和起始X坐标
-        button_spacing = 40 * self.scale_factor
+        button_spacing = 40
         total_buttons_width = button_width * 2 + button_spacing
         start_x = (self.width - total_buttons_width) // 2
 
@@ -939,12 +851,12 @@ class SnakeGame:
 
 
 class Game:
-    def __init__(self, scale_factor=1.0):
+    def __init__(self, scale_factor=1.0, camera_id=0):
         pg.init()
         pg.display.set_caption("贪吃蛇")
 
         self.hand = hd.HandBind(
-            camera_id=0,
+            camera_id=camera_id,
             handdraw=True,
             draw_fps=False,
             draw_index=False,
@@ -1139,10 +1051,15 @@ class Game:
 
 
 def main():
-    scale_factor = 1.5
+    import argparse
+
+    parser = argparse.ArgumentParser(description="手势贪吃蛇")
+    parser.add_argument("--scale", type=float, default=1.5, help="画面放大系数（如 2.0）")
+    parser.add_argument("--camera", type=int, default=0, help="摄像头编号")
+    args = parser.parse_args()
 
     try:
-        game = Game(scale_factor=scale_factor)
+        game = Game(scale_factor=args.scale, camera_id=args.camera)
     except ValueError as e:
         print(f"启动失败: {e}")
         print("请确认摄像头已连接且未被其他程序占用，可用摄像头见 camera_find.py")
@@ -1157,7 +1074,7 @@ def main():
     print("- 游戏共有5关，难度递增")
     print("- 每吃5个食物进入下一关")
     print("- 每局有3次答题复活机会，答对复活，答错结束本局")
-    print(f"- 当前放大系数: {scale_factor}")
+    print(f"- 当前放大系数: {args.scale}")
     print(f"- 捏合阈值: {game.snake_game.pinch_threshold}")
 
     while not game.quit:
