@@ -1,34 +1,52 @@
 # 手势贪吃蛇（game_python）
 
-基于 OpenCV + MediaPipe 摄像头手势识别的贪吃蛇小游戏，使用 Pygame 渲染。玩家移动食指控制蛇头，食指与拇指捏合进行点击。
+基于 OpenCV + MediaPipe 摄像头手势识别的贪吃蛇小游戏，使用 Pygame 渲染。移动食指控制蛇头，食指与拇指捏合进行点击。
+
+## 玩法
+
+- 共 5 关，每关吃满 5 个食物进入下一关，第 5 关吃满即通关。
+- 撞到障碍物、撞到自己、第 3 关起撞墙都会死亡。
+- 死亡后可答题复活（答对继续，答错结束本局），每局共 3 次复活机会。
+- 复活题目来自本地题库 `game/questions.json`（30 道）；可选实时生成（见下）。
 
 ## 环境要求
 
-- [uv](https://docs.astral.sh/uv/)（用于管理 Python 与依赖）
-- Python 3.12.10（由 uv 根据 `.python-version` 自动准备）
+- [uv](https://docs.astral.sh/uv/)（管理 Python 与依赖）
+- Python 3.12.10（uv 根据 `.python-version` 自动准备）
 - 可用摄像头
 
 ## 快速开始
 
 ```bash
-# 安装依赖（自动创建 .venv，Python 3.12.10）
 uv sync
-
-# 运行（注意：需进入 game/ 目录，程序按相对路径读取 questions.json）
-cd game
-uv run python game_2.py
+uv run python game/main.py
 ```
 
-## 脚本说明
+运行后可用键位：`空格` 开始，`q` 退出，`b` 返回主菜单，`r`（结束画面）重开，`t`/`y` 调整捏合阈值。
 
-| 脚本 | 说明 |
+## 可选：AI 实时出题
+
+默认使用本地题库，无需任何密钥。如需让复活题实时生成，安装可选依赖并设置环境变量：
+
+```bash
+uv sync --extra llm
+# Windows (PowerShell)
+$env:DEEPSEEK_API_KEY = "你的密钥"
+uv run python game/main.py
+```
+
+未配置密钥或生成失败时会自动回退到本地题库，游戏不受影响。
+
+## 文件说明
+
+| 文件 | 说明 |
 | --- | --- |
-| `game/game_2.py` | 最新版本，5 关，手势 + 鼠标操作 |
-| `game/game.py` | 上一版主程序 |
-| `game/snake.py` | 10 关、答题复活版本；未安装 `getquestion` 时自动使用内置题库 |
-| `game/snake_chinese.py` | 中文渲染版本 |
+| `game/main.py` | 游戏主程序（入口） |
+| `game/hand.py` | `HandBind`：摄像头 + MediaPipe 手势关键点 |
+| `game/question.py` | `QuestionManager`：本地题库 + 可选 AI 出题 |
+| `game/questions.json` | 本地题库 |
 | `game/example.py` | 手部关键点识别示例 |
-| `camera_find.py` | 扫描可用摄像头 |
+| `camera_find.py` | 枚举可用摄像头 |
 
 ## 依赖管理
 
@@ -39,12 +57,4 @@ uv lock               # 仅更新锁文件
 uv sync               # 按锁文件同步环境
 ```
 
-依赖版本已在 `pyproject.toml` 中约束：MediaPipe 固定在 `<0.10.30`，因为 0.10.30 起移除了本项目使用的 `mediapipe.solutions.hands` 旧版 API。
-
-## 联网出题（可选）
-
-`game/getquestion.py` 含本地 API Key，已被 `.gitignore` 排除。如需联网出题，请在本地自行创建该文件，并安装可选依赖：
-
-```bash
-uv sync --extra llm
-```
+MediaPipe 固定在 `<0.10.30`：0.10.30 起移除了本项目使用的 `mediapipe.solutions.hands` 旧版 API。

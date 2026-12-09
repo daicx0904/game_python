@@ -11,10 +11,6 @@ venv/
 out/
 gen/
 
-# Local-only files (never commit API keys)
-game/getquestion.py
-*test*
-
 # OS
 .DS_Store
 Thumbs.db
