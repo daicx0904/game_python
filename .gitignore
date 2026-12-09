@@ -11,6 +11,9 @@ venv/
 out/
 gen/
 
+# API key（本地配置，绝不提交）
+.api_key
+
 # OS
 .DS_Store
 Thumbs.db

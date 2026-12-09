@@ -7,7 +7,7 @@ import pygame
 import pygame as pg
 
 import hand as hd
-from question import QuestionManager
+from question import QuestionManager, ensure_api_key
 
 # Windows 常见中文字体，按优先级尝试，避免 SysFont 在部分注册表配置下崩溃
 _FONT_CANDIDATES = (
@@ -1058,6 +1058,8 @@ def main():
     parser.add_argument("--camera", type=int, default=0, help="摄像头编号")
     args = parser.parse_args()
 
+    ensure_api_key()
+
     try:
         game = Game(scale_factor=args.scale, camera_id=args.camera)
     except ValueError as e:
@@ -1076,6 +1078,10 @@ def main():
     print("- 每局有3次答题复活机会，答对复活，答错结束本局")
     print(f"- 当前放大系数: {args.scale}")
     print(f"- 捏合阈值: {game.snake_game.pinch_threshold}")
+    print(
+        "- 实时出题: "
+        + ("已启用" if game.snake_game.question_manager.ai_enabled else "未启用（本地题库兜底）")
+    )
 
     while not game.quit:
         game.loop()

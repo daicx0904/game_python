@@ -34,16 +34,16 @@ uv run python game/main.py --scale 2.0
 
 ## 可选：AI 实时出题
 
-默认使用本地题库，无需任何密钥。如需让复活题实时生成，安装可选依赖并设置环境变量：
+默认使用本地题库，无需任何密钥。如需让复活题实时生成：
 
 ```bash
 uv sync --extra llm
-# Windows (PowerShell)
-$env:DEEPSEEK_API_KEY = "你的密钥"
 uv run python game/main.py
 ```
 
-未配置密钥或生成失败时会自动回退到本地题库，游戏不受影响。
+首次运行会提示你粘贴 DeepSeek API Key，并保存到 `game/.api_key`（已加入 `.gitignore`，不会被提交）；之后自动读取，也可随时编辑该文件更换 Key。启动时会后台预缓存几道题，死亡时直接取用、用完自动补题。
+
+出题时会随机打乱选项顺序并重排 ABCD，避免背序号。生成失败或无 Key 时自动回退本地题库，游戏不受影响。
 
 ## 文件说明
 
