@@ -343,43 +343,6 @@ class SnakeGame:
         if len(self.snake_pos) > self.snake_length:
             self.snake_pos.pop()
 
-    def check_collision_with_segment(
-        self, point, segment_start, segment_end, threshold=8
-    ):
-        segment_length = self.distance(segment_start, segment_end)
-
-        if segment_length == 0:
-            return self.distance(point, segment_start) < threshold
-
-        t = (
-            (point[0] - segment_start[0]) * (segment_end[0] - segment_start[0])
-            + (point[1] - segment_start[1]) * (segment_end[1] - segment_start[1])
-        ) / (segment_length * segment_length)
-
-        t = max(0, min(1, t))
-
-        projection = (
-            segment_start[0] + t * (segment_end[0] - segment_start[0]),
-            segment_start[1] + t * (segment_end[1] - segment_start[1]),
-        )
-
-        return self.distance(point, projection) < threshold
-
-    def check_self_collision(self, head_pos):
-        for i, pos in enumerate(self.snake_pos):
-            if i < 3:
-                continue
-            if self.distance(head_pos, pos) < 12 * self.scale_factor:
-                return True
-
-        for i in range(1, len(self.snake_pos) - 3):
-            if self.check_collision_with_segment(
-                head_pos, self.snake_pos[i], self.snake_pos[i + 1]
-            ):
-                return True
-
-        return False
-
     def gamepass(self):
         self.game_passed = True
         self.game_over = True
@@ -567,11 +530,6 @@ class SnakeGame:
             if obstacle.contains_point(new_head):
                 self.game_over = True
                 return
-
-        # 撞到自己身体也判负
-        if self.check_self_collision(new_head):
-            self.game_over = True
-            return
 
         self.update_snake_position(new_head)
 
@@ -1195,7 +1153,7 @@ def main():
     print("- 移动食指来控制蛇头")
     print("- 食指和拇指捏合可以点击按钮，也可以用鼠标点击")
     print("- 吃到红色食物可以增加分数")
-    print("- 避免撞到边界、自己和蓝色障碍物")
+    print("- 避免撞到边界和蓝色障碍物")
     print("- 游戏共有5关，难度递增")
     print("- 每吃5个食物进入下一关")
     print("- 每局有3次答题复活机会，答对复活，答错结束本局")
