@@ -46,7 +46,7 @@ class HandBind:
         self.start_time = time.time()
 
     def fps_calculate(self, img) -> None:
-        """计算并显示FPS"""
+        """计算FPS"""
         if not self.draw_fps:
             return
 
@@ -69,7 +69,7 @@ class HandBind:
         )
 
     def process_frame(self):
-        """处理单帧图像并返回处理后的图像和手部关键点坐标"""
+        """处理单帧图像"""
         if self._released:
             return False, None, []
 
@@ -141,7 +141,7 @@ class HandBind:
             try:
                 self.hands.close()
             except Exception as e:
-                print(f"关闭 MediaPipe hands 时出现警告: {e}")
+                print(f"关闭 MediaPipe 时出现警告: {e}")
 
         cv2.destroyAllWindows()
         print("资源已释放")

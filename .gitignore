@@ -1,11 +1,20 @@
-### Example user template template
-### Example user template
-
 # IntelliJ project files
 .idea
 *.iml
-out
-gen
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+out/
+gen/
+
+# Local-only files (never commit API keys)
 game/getquestion.py
-.gpu
 *test*
+
+# OS
+.DS_Store
+Thumbs.db

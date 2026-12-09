@@ -275,6 +275,7 @@ class QuestionManager:
     def get_random_question(self):
         """获取题目，如果问题还没准备好则使用备用问题"""
         if self.question_ready and self.question:
+            self.question_ready = False
             return self.question
         else:
             return random.choice(self.questions)
@@ -455,7 +456,7 @@ class SnakeGame:
             )
 
     def generate_food(self):
-        max_attempts = 100  # 增加最大尝试次数
+        max_attempts = 100
         for attempt in range(max_attempts):
             food_pos = (
                 random.randint(50, self.width - 50),
@@ -532,12 +533,12 @@ class SnakeGame:
     def check_self_collision(self, head_pos):
         """检查蛇头是否与蛇身碰撞"""
         for i, pos in enumerate(self.snake_pos):
-            if i < 3:  # 跳过前3个节点
+            if i < 3:
                 continue
             if self.distance(head_pos, pos) < 12 * self.scale_factor:
                 return True
 
-        for i in range(1, len(self.snake_pos) - 3):  # 跳过前几个线段
+        for i in range(1, len(self.snake_pos) - 3):
             if self.check_collision_with_segment(
                 head_pos, self.snake_pos[i], self.snake_pos[i + 1]
             ):
@@ -677,7 +678,7 @@ class SnakeGame:
             head_pos = self.snake_pos[0]
             head_radius = max(8, int(12 * self.scale_factor))
             pg.draw.circle(screen, (0, 255, 0), head_pos, head_radius)  # 蛇头
-            pg.draw.circle(screen, (255, 255, 255), head_pos, head_radius, 2)  # 边框
+            pg.draw.circle(screen, (255, 255, 255), head_pos, head_radius, 2)
 
         food_radius = max(8, int(12 * self.scale_factor))
         pg.draw.circle(screen, (255, 0, 0), self.food_pos, food_radius)
@@ -710,9 +711,7 @@ class SnakeGame:
     def draw_cursor(self, screen, finger_pos):
         """绘制触摸光标"""
         if finger_pos:
-            color = (
-                (0, 255, 0) if self.pinch_active else (255, 255, 0)
-            )  # 绿色当捏合，黄色默认
+            color = (0, 255, 0) if self.pinch_active else (255, 255, 0)
             cursor_radius = max(12, int(15 * self.scale_factor))
             pg.draw.circle(screen, color, finger_pos, cursor_radius, 3)
             pg.draw.circle(screen, color, finger_pos, 5)
@@ -734,19 +733,16 @@ class SnakeGame:
     def draw_start_screen(
         self, screen, index_pos, thumb_pos, mouse_pos=None, mouse_click=False
     ):
-        # 绘制半透明背景
         overlay = pg.Surface((self.width, self.height), pg.SRCALPHA)
         overlay.fill((0, 0, 0, 180))
         screen.blit(overlay, (0, 0))
 
-        # 绘制标题
         title_text = self.font_large.render("贪吃蛇", True, (0, 255, 0))
         screen.blit(
             title_text,
             (self.width // 2 - title_text.get_width() // 2, self.height // 2 - 120),
         )
 
-        # 绘制开始按钮
         button_width = max(150, int(200 * self.scale_factor))
         button_height = max(40, int(60 * self.scale_factor))
         start_button_rect = (
@@ -766,7 +762,6 @@ class SnakeGame:
             is_hovered=start_button_hover,
         )
 
-        # 检测按钮点击
         buttons_clicked = []
         pinch_detected = self.is_pinch_gesture(index_pos, thumb_pos)
 
@@ -774,7 +769,6 @@ class SnakeGame:
             if start_button_hover:
                 buttons_clicked.append("start")
 
-        # 显示操作提示
         hint1 = self.font_small.render("使用手势或鼠标进行交互", True, (255, 255, 0))
         hint2 = self.font_small.render(
             "手势: 捏合点击 | 鼠标: 左键点击", True, (255, 255, 0)
@@ -782,15 +776,12 @@ class SnakeGame:
         screen.blit(hint1, (self.width // 2 - hint1.get_width() // 2, self.height - 80))
         screen.blit(hint2, (self.width // 2 - hint2.get_width() // 2, self.height - 50))
 
-        # 绘制触摸光标
         if index_pos:
             self.draw_cursor(screen, index_pos)
 
-            # 显示捏合提示和调试信息
             if thumb_pos:
                 dist = self.distance(index_pos, thumb_pos)
 
-                # 在手指位置绘制圆圈
                 finger_radius = max(8, int(10 * self.scale_factor))
                 pg.draw.circle(
                     screen, (255, 0, 0), index_pos, finger_radius, 2
@@ -799,14 +790,12 @@ class SnakeGame:
                     screen, (255, 255, 0), thumb_pos, finger_radius, 2
                 )  # 拇指 - 黄色
 
-                # 如果距离接近阈值，绘制连接线
                 if dist < self.pinch_threshold * 2:
                     line_color = (
                         (0, 255, 0) if dist < self.pinch_threshold else (255, 165, 0)
                     )
                     pg.draw.line(screen, line_color, index_pos, thumb_pos, 2)
 
-                # 如果捏合成功，显示提示
                 if pinch_detected:
                     pinch_text = self.font_medium.render("已点击!", True, (0, 255, 0))
                     screen.blit(
@@ -834,7 +823,7 @@ class SnakeGame:
         )
         screen.blit(revive_text, (self.width // 2 - revive_text.get_width() // 2, 100))
 
-        option_rects = []  # 初始化option_rects，防止未定义错误
+        option_rects = []
         if self.current_question:
             question_text = self.font_medium.render(
                 self.current_question["question"], True, (255, 255, 255)
@@ -1027,7 +1016,7 @@ class Game:
             elif event.type == pg.KEYDOWN:
                 self.handle_keyboard(event)
             elif event.type == pg.MOUSEBUTTONDOWN:
-                if event.button == 1:  # 左键点击
+                if event.button == 1:
                     self.mouse_clicked = True
 
         success, processed_img, landmarks = self.hand.process_frame()
@@ -1044,7 +1033,7 @@ class Game:
 
             mouse_pos = pg.mouse.get_pos()
             mouse_click = getattr(self, "mouse_clicked", False)
-            self.mouse_clicked = False  # 重置点击状态
+            self.mouse_clicked = False
 
             self.handle_game_states(index_pos, thumb_pos, mouse_pos, mouse_click)
 
@@ -1091,15 +1080,13 @@ class Game:
             self.game_state = "playing"
         elif event.key == pg.K_b and self.game_state == "playing":
             self.game_state = "start_screen"
-        elif event.key == pg.K_t:  # 调整捏合阈值
+        elif event.key == pg.K_t:
             self.snake_game.pinch_threshold += 5 * self.scale_factor
-            print(f"捏合阈值调整为: {self.snake_game.pinch_threshold}")
-        elif event.key == pg.K_y:  # 减小捏合阈值
+        elif event.key == pg.K_y:
             self.snake_game.pinch_threshold = max(
                 10 * self.scale_factor,
                 self.snake_game.pinch_threshold - 5 * self.scale_factor,
             )
-            print(f"捏合阈值调整为: {self.snake_game.pinch_threshold}")
 
     def handle_game_states(self, index_pos, thumb_pos, mouse_pos, mouse_click):
         """处理不同的游戏状态"""
@@ -1139,7 +1126,6 @@ class Game:
                     self.game_state = "playing"
 
                     self.snake_game.current_revive_chances -= 1
-                    print("回答正确! 已复活。")
                 else:
                     print(
                         f"回答错误! 剩余复活次数: {self.snake_game.current_revive_chances}"
