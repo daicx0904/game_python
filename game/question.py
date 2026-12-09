@@ -23,9 +23,9 @@ from pathlib import Path
 _LOCAL_BANK = Path(__file__).with_name("questions.json")
 _KEY_FILE = Path(__file__).with_name(".api_key")
 
-_CACHE_SIZE = 3          # 启动时后台预缓存的题目数量
-_GEN_ERROR_DELAY = 5.0   # 生成失败后的退避秒数
-_GEN_TIMEOUT = 15        # 单次生成请求超时秒数
+_CACHE_SIZE = 3  # 启动时后台预缓存的题目数量
+_GEN_ERROR_DELAY = 5.0  # 生成失败后的退避秒数
+_GEN_TIMEOUT = 15  # 单次生成请求超时秒数
 
 _OPTION_PREFIX = re.compile(r"^[A-Da-d]\s+")
 
@@ -79,6 +79,7 @@ def ensure_api_key() -> str:
 def _openai_available() -> bool:
     try:
         import openai  # noqa: F401
+
         return True
     except Exception:
         return False
@@ -123,7 +124,11 @@ def _shuffle_options(question: dict | None) -> dict | None:
 
     letters = ("A", "B", "C", "D")
     new_options = [f"{letters[i]} {stripped[i]}" for i in range(4)]
-    return {"question": question.get("question"), "options": new_options, "correct": new_correct}
+    return {
+        "question": question.get("question"),
+        "options": new_options,
+        "correct": new_correct,
+    }
 
 
 class QuestionManager:

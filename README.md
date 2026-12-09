@@ -49,7 +49,11 @@ uv run python game/main.py
 
 | 文件 | 说明 |
 | --- | --- |
-| `game/main.py` | 游戏主程序（入口） |
+| `game/main.py` | 游戏入口（命令行参数、启动） |
+| `game/app.py` | `Game`：摄像头 → pygame 主循环与状态机 |
+| `game/snake.py` | `SnakeGame`：关卡/移动/碰撞/复活与界面绘制 |
+| `game/obstacle.py` | `Obstacle`：障碍物实体与几何工具 |
+| `game/constants.py` | 游戏常量与字体加载 |
 | `game/hand.py` | `HandBind`：摄像头 + MediaPipe 手势关键点 |
 | `game/hand_landmarker.task` | MediaPipe 手部关键点模型（约 7.8MB，随仓库打包） |
 | `game/question.py` | `QuestionManager`：本地题库 + 可选 AI 出题 |
