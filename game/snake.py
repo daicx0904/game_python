@@ -6,7 +6,12 @@ import cv2
 import pygame
 import pygame as pg
 
-import getquestion as gq
+try:
+    import getquestion as gq
+except ImportError:
+    # getquestion.py 含本地 API Key，不纳入版本库；缺失时退回内置题库
+    gq = None
+
 import hand as hd
 
 
@@ -256,6 +261,10 @@ class QuestionManager:
 
     def gen_question(self):
         """在后台线程中生成问题"""
+        if gq is None:
+            self.question = random.choice(self.questions)
+            self.question_ready = True
+            return
         try:
             self.question = gq.convert(gq.get_question())
             self.question_ready = True
