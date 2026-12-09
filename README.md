@@ -51,6 +51,7 @@ uv run python game/main.py
 | --- | --- |
 | `game/main.py` | 游戏主程序（入口） |
 | `game/hand.py` | `HandBind`：摄像头 + MediaPipe 手势关键点 |
+| `game/hand_landmarker.task` | MediaPipe 手部关键点模型（约 7.8MB，随仓库打包） |
 | `game/question.py` | `QuestionManager`：本地题库 + 可选 AI 出题 |
 | `game/questions.json` | 本地题库 |
 | `game/example.py` | 手部关键点识别示例 |
@@ -65,4 +66,4 @@ uv lock               # 仅更新锁文件
 uv sync               # 按锁文件同步环境
 ```
 
-MediaPipe 固定在 `<0.10.30`：0.10.30 起移除了本项目使用的 `mediapipe.solutions.hands` 旧版 API。
+MediaPipe 使用 1.x 的 Tasks API（`HandLandmarker`），模型文件 `game/hand_landmarker.task` 已随仓库打包（约 7.8MB）。

@@ -5,7 +5,7 @@ description = "基于摄像头手势识别的贪吃蛇游戏"
 readme = "README.md"
 requires-python = "==3.12.10"
 dependencies = [
-    "mediapipe>=0.10.14,<0.10.30",
+    "mediapipe>=1.0,<2",
     "numpy>=1.26.4,<3",
     "opencv-contrib-python>=4.10.0.84,<5",
     "pillow>=10.4.0,<14",

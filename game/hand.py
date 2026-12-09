@@ -1,9 +1,20 @@
-# import mediapipe.python as mp
+"""摄像头 + MediaPipe 手部关键点识别（HandLandmarker / Tasks API）。"""
 
 import time
+from pathlib import Path
 
 import cv2
 import mediapipe as mp
+from mediapipe.tasks.python import BaseOptions
+from mediapipe.tasks.python.vision import (
+    HandLandmarker,
+    HandLandmarkerOptions,
+    HandLandmarksConnections,
+    RunningMode,
+)
+
+# 模型文件与本文件同目录，避免受运行时工作目录影响
+_MODEL_PATH = Path(__file__).with_name("hand_landmarker.task").resolve()
 
 
 class HandBind:
@@ -18,7 +29,6 @@ class HandBind:
         detection_confidence: float = 0.5,
         tracking_confidence: float = 0.5,
     ):
-
         self.handdraw = handdraw
         self.draw_fps = draw_fps
         self.draw_index = draw_index
@@ -29,24 +39,22 @@ class HandBind:
         if not self.cap.isOpened():
             raise ValueError(f"无法打开摄像头 {camera_id}")
 
-        self.hand = mp.solutions.hands
-        self.hands = self.hand.Hands(
-            static_image_mode=False,
-            max_num_hands=max_hands,
-            min_detection_confidence=detection_confidence,
+        options = HandLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=str(_MODEL_PATH)),
+            running_mode=RunningMode.VIDEO,
+            num_hands=max_hands,
+            min_hand_detection_confidence=detection_confidence,
+            min_hand_presence_confidence=detection_confidence,
             min_tracking_confidence=tracking_confidence,
         )
-
-        self.mp_draw = mp.solutions.drawing_utils
-        self.handLmsStyle = self.mp_draw.DrawingSpec(thickness=2, color=(0, 0, 255))
-        self.handConStyle = self.mp_draw.DrawingSpec(thickness=2, color=(0, 255, 0))
+        self.hands = HandLandmarker.create_from_options(options)
 
         self.frame_count = 0
         self.fps = 0
         self.start_time = time.time()
 
     def fps_calculate(self, img) -> None:
-        """计算FPS"""
+        """计算并显示 FPS"""
         if not self.draw_fps:
             return
 
@@ -57,7 +65,7 @@ class HandBind:
             self.fps = self.frame_count / elapsed_time
             self.frame_count = 0
             self.start_time = time.time()
-        # img = cv2.flip(img, 1)
+
         cv2.putText(
             img,
             f"FPS: {self.fps:.2f}",
@@ -68,8 +76,19 @@ class HandBind:
             2,
         )
 
+    def _draw_landmarks(self, img, hand_landmarks) -> None:
+        """手动画出关键点与连线（替代已移除的 solutions.drawing_utils）。"""
+        h, w = img.shape[:2]
+        points = [(int(lm.x * w), int(lm.y * h)) for lm in hand_landmarks]
+
+        for conn in HandLandmarksConnections.HAND_CONNECTIONS:
+            cv2.line(img, points[conn.start], points[conn.end], (0, 255, 0), 2)
+
+        for x, y in points:
+            cv2.circle(img, (x, y), 3, (0, 0, 255), -1)
+
     def process_frame(self):
-        """处理单帧图像"""
+        """处理单帧图像，返回 (成功, 图像, 每只手关键点像素坐标列表)"""
         if self._released:
             return False, None, []
 
@@ -78,27 +97,22 @@ class HandBind:
             return False, None, []
 
         imgrgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-        result = self.hands.process(imgrgb)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=imgrgb)
+        timestamp_ms = int(time.monotonic() * 1000)
+        result = self.hands.detect_for_video(mp_image, timestamp_ms)
 
         img_height, img_width = img.shape[:2]
         hand_landmarks_list = []
 
-        if result.multi_hand_landmarks:
-            for hand_idx, handLms in enumerate(result.multi_hand_landmarks):
+        if result.hand_landmarks:
+            for hand_idx, hand_landmarks in enumerate(result.hand_landmarks):
                 if self.handdraw:
-                    self.mp_draw.draw_landmarks(
-                        img,
-                        handLms,
-                        self.hand.HAND_CONNECTIONS,
-                        self.handLmsStyle,
-                        self.handConStyle,
-                    )
+                    self._draw_landmarks(img, hand_landmarks)
 
                 current_hand_landmarks = []
 
-                for i, lm in enumerate(handLms.landmark):
+                for i, lm in enumerate(hand_landmarks):
                     x_pos, y_pos = int(lm.x * img_width), int(lm.y * img_height)
-
                     current_hand_landmarks.append((x_pos, y_pos))
 
                     if self.draw_index:
@@ -117,9 +131,7 @@ class HandBind:
 
                 hand_landmarks_list.append(current_hand_landmarks)
 
-        # img = cv2.flip(img, 1)
         self.fps_calculate(img)
-
         return True, img, hand_landmarks_list
 
     def get_img_size(self) -> tuple[int, int]:
@@ -148,5 +160,5 @@ class HandBind:
 
     def __del__(self):
         """释放资源"""
-        if not self._released:
+        if not getattr(self, "_released", True):
             self.__release()
