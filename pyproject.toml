@@ -13,8 +13,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# 仅当本地保留 game/getquestion.py（联网出题）时需要
+# 可选：启用 AI 实时出题（game/question.py）时需要
 llm = ["openai>=1.40.0"]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
 
 [tool.uv]
 package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["game"]

@@ -45,6 +45,12 @@ uv run python game/main.py
 
 出题时会随机打乱选项顺序并重排 ABCD，避免背序号。生成失败或无 Key 时自动回退本地题库，游戏不受影响。
 
+## 测试
+
+```bash
+uv run pytest
+```
+
 ## 文件说明
 
 | 文件 | 说明 |
