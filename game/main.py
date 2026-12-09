@@ -1,4 +1,3 @@
-import json
 import os
 import random
 import time
@@ -8,6 +7,25 @@ import pygame
 import pygame as pg
 
 import hand as hd
+from question import QuestionManager
+
+# Windows 常见中文字体，按优先级尝试，避免 SysFont 在部分注册表配置下崩溃
+_FONT_CANDIDATES = (
+    r"C:\Windows\Fonts\simhei.ttf",
+    r"C:\Windows\Fonts\msyh.ttc",
+    r"C:\Windows\Fonts\simsun.ttc",
+)
+
+
+def _load_font(size: int):
+    """优先加载系统中文字体，找不到时退回 pygame 默认字体。"""
+    for path in _FONT_CANDIDATES:
+        if os.path.exists(path):
+            try:
+                return pg.font.Font(path, size)
+            except Exception:
+                continue
+    return pg.font.Font(None, size)
 
 
 class Obstacle:
@@ -61,36 +79,8 @@ class Obstacle:
             pg.draw.circle(screen, (255, 255, 255), center, radius, 2)
 
 
-class QuestionManager:
-    def __init__(self, json_file="questions.json"):
-        """初始化，加载问题"""
-        self.questions = []
-
-        try:
-            if os.path.exists(json_file):
-                with open(json_file, "r", encoding="utf-8") as f:
-                    self.questions = json.load(f)
-            else:
-                print(f"错误: {json_file} 文件不存在")
-        except:
-            print("加载问题失败")
-
-    def get_random_question(self):
-        """获取随机问题"""
-        if self.questions:
-            return random.choice(self.questions)
-        return None
-
-    def check_answer(self, question, user_answer_index):
-        """检查答案"""
-        if question and "correct" in question:
-            return question["correct"] == user_answer_index
-        return False
-
-
 class SnakeGame:
     def __init__(self, width=640, height=480, scale_factor=1.0):
-
         self.score = 0
         self.scale_factor = scale_factor
         self.base_width = width
@@ -120,61 +110,42 @@ class SnakeGame:
         font_size_medium = max(18, int(24 * scale_factor))
         font_size_small = max(14, int(18 * scale_factor))
 
-        self.font_large = pg.font.SysFont("simhei", font_size_large)
-        self.font_medium = pg.font.SysFont("simhei", font_size_medium)
-        self.font_small = pg.font.SysFont("simhei", font_size_small)
+        self.font_large = _load_font(font_size_large)
+        self.font_medium = _load_font(font_size_medium)
+        self.font_small = _load_font(font_size_small)
 
         self.line_spacing = 1.5
 
         self.cursor_color = (255, 255, 0)
         self.pinch_active = False
 
+        # 先初始化 snake_pos 和 food_pos
+        self.snake_pos = []
+        self.food_pos = (0, 0)
+
+        # 然后重置游戏
         self.reset_game()
 
     def reset_game(self):
-        # 重置关卡到第一关
         self.current_level = 1
-
-        # 清除现有障碍物
         self.obstacles = []
-
-        # 重新生成第一关的障碍物
         self.generate_obstacles()
 
-        # 尝试将蛇重置到画面中心
         start_x, start_y = self.width // 2, self.height // 2
 
-        # 检查中心位置是否安全
-        center_safe = True
-        for obstacle in self.obstacles:
-            if obstacle.distance_to_point((start_x, start_y)) < 30 * self.scale_factor:
-                center_safe = False
-                break
+        max_attempts = 200
+        for attempt in range(max_attempts):
+            start_x = random.randint(100, self.width - 100)
+            start_y = random.randint(100, self.height - 100)
 
-        if not center_safe:
-            # 如果中心不安全，尝试寻找安全位置
-            max_attempts = 200
-            for attempt in range(max_attempts):
-                start_x = random.randint(50, self.width - 50)
-                start_y = random.randint(50, self.height - 50)
-
-                position_safe = True
-                for obstacle in self.obstacles:
-                    if (
-                        obstacle.distance_to_point((start_x, start_y))
-                        < 50 * self.scale_factor
-                    ):
-                        position_safe = False
-                        break
-
-                if position_safe:
+            too_close = False
+            for obstacle in self.obstacles:
+                if obstacle.contains_point((start_x, start_y)):
+                    too_close = True
                     break
 
-            # 如果仍然找不到安全位置，强制清除障碍物并重置到中心
-            if not position_safe:
-                self.obstacles = []
-                start_x, start_y = self.width // 2, self.height // 2
-                self.generate_obstacles()
+            if not too_close:
+                break
 
         self.snake_pos = [(start_x, start_y)]
 
@@ -231,15 +202,21 @@ class SnakeGame:
                 if distance_to_safe < safe_radius:
                     continue
 
-                overlap_with_snake = any(
-                    self.distance((x + width // 2, y + height // 2), pos)
-                    < (min(width, height) // 2 + 50 * self.scale_factor)
-                    for pos in self.snake_pos
-                )
+                # 检查是否与蛇的位置重叠
+                overlap_with_snake = False
+                for pos in self.snake_pos:
+                    if self.distance((x + width // 2, y + height // 2), pos) < (
+                        min(width, height) // 2 + 50 * self.scale_factor
+                    ):
+                        overlap_with_snake = True
+                        break
 
-                overlap_with_food = self.distance(
-                    (x + width // 2, y + height // 2), self.food_pos
-                ) < (min(width, height) // 2 + 30 * self.scale_factor)
+                # 检查是否与食物重叠
+                overlap_with_food = False
+                if hasattr(self, "food_pos"):
+                    overlap_with_food = self.distance(
+                        (x + width // 2, y + height // 2), self.food_pos
+                    ) < (min(width, height) // 2 + 30 * self.scale_factor)
 
                 overlap_with_obstacles = any(
                     self.distance(
@@ -313,7 +290,7 @@ class SnakeGame:
 
             too_close_to_obstacles = False
             for obstacle in self.obstacles:
-                if obstacle.distance_to_point(food_pos) < 10 * self.scale_factor:
+                if obstacle.contains_point(food_pos):
                     too_close_to_obstacles = True
                     break
 
@@ -361,7 +338,6 @@ class SnakeGame:
         return rx <= x <= rx + rw and ry <= y <= ry + rh
 
     def update_snake_position(self, new_head):
-        """更新蛇身位置 - 使用经典的跟随算法"""
         self.snake_pos.insert(0, new_head)
 
         if len(self.snake_pos) > self.snake_length:
@@ -370,7 +346,6 @@ class SnakeGame:
     def check_collision_with_segment(
         self, point, segment_start, segment_end, threshold=8
     ):
-        """检查点是否与线段碰撞"""
         segment_length = self.distance(segment_start, segment_end)
 
         if segment_length == 0:
@@ -391,7 +366,6 @@ class SnakeGame:
         return self.distance(point, projection) < threshold
 
     def check_self_collision(self, head_pos):
-        """检查蛇头是否与蛇身碰撞"""
         for i, pos in enumerate(self.snake_pos):
             if i < 3:
                 continue
@@ -407,15 +381,12 @@ class SnakeGame:
         return False
 
     def gamepass(self):
-        """通过游戏"""
         self.game_passed = True
         self.game_over = True
 
     def draw_game_pass_screen(
         self, screen, index_pos, thumb_pos, mouse_pos=None, mouse_click=False
     ):
-        """绘制通关屏幕"""
-
         overlay = pg.Surface((self.width, self.height), pg.SRCALPHA)
         overlay.fill((0, 0, 0, 200))
         screen.blit(overlay, (0, 0))
@@ -485,9 +456,7 @@ class SnakeGame:
         return buttons_clicked
 
     def revive_player(self):
-        """复活玩家 - 保留分数和关卡，只重置蛇的位置"""
         if self.current_revive_chances > 0:
-
             max_attempts = 100
             for attempt in range(max_attempts):
                 start_x = random.randint(100, self.width - 100)
@@ -495,10 +464,7 @@ class SnakeGame:
 
                 too_close = False
                 for obstacle in self.obstacles:
-                    if (
-                        obstacle.distance_to_point((start_x, start_y))
-                        < 50 * self.scale_factor
-                    ):
+                    if obstacle.contains_point((start_x, start_y)):
                         too_close = True
                         break
 
@@ -602,10 +568,15 @@ class SnakeGame:
                 self.game_over = True
                 return
 
+        # 撞到自己身体也判负
+        if self.check_self_collision(new_head):
+            self.game_over = True
+            return
+
         self.update_snake_position(new_head)
 
         if self.distance(new_head, self.food_pos) < 25 * self.scale_factor:
-            base_score = 10  # debug
+            base_score = 10
             level_bonus = self.current_level * 5
             self.score += base_score + level_bonus
             self.snake_length += 1
@@ -613,10 +584,8 @@ class SnakeGame:
             self.foods_eaten_this_level += 1
 
             if self.foods_eaten_this_level >= 5:
-
                 if self.current_level == 5:
                     self.gamepass()
-
                 elif self.current_level < self.max_level:
                     self.current_level += 1
                     self.foods_eaten_this_level = 0
@@ -686,7 +655,6 @@ class SnakeGame:
             screen.blit(hint_text, (self.width // 2 - 150, hint_y))
 
     def draw_cursor(self, screen, finger_pos):
-        """绘制触摸光标"""
         if finger_pos:
             color = (0, 255, 0) if self.pinch_active else (255, 255, 0)
             cursor_radius = max(12, int(15 * self.scale_factor))
@@ -710,7 +678,6 @@ class SnakeGame:
     def draw_start_screen(
         self, screen, index_pos, thumb_pos, mouse_pos=None, mouse_click=False
     ):
-
         overlay = pg.Surface((self.width, self.height), pg.SRCALPHA)
         overlay.fill((0, 0, 0, 180))
         screen.blit(overlay, (0, 0))
@@ -848,10 +815,13 @@ class SnakeGame:
                 question_text.get_height() * self.line_spacing * 2
             )
 
+            # 增加选项之间的间距
+            option_spacing = 25  # 从15增加到25
+
             for i, option in enumerate(options):
                 option_rect = (
                     self.width // 2 - option_width // 2,
-                    start_y + i * (option_height + 15),
+                    start_y + i * (option_height + option_spacing),
                     option_width,
                     option_height,
                 )
@@ -944,20 +914,21 @@ class SnakeGame:
                 ),
             )
 
-        button_width = max(150, int(200 * self.scale_factor))
-        button_height = max(40, int(60 * self.scale_factor))
+        # 调整按钮大小和位置，改为左右排列并放在屏幕下方
+        button_width = max(120, int(180 * self.scale_factor))
+        button_height = max(35, int(50 * self.scale_factor))
 
-        if self.current_revive_chances == 0:
-            button_start_y = level_y + int(
-                level_text.get_height() * self.line_spacing * 2
-            )
-        else:
-            button_start_y = level_y + int(
-                level_text.get_height() * self.line_spacing * 1.5
-            )
+        # 计算按钮起始Y坐标，放在屏幕下方
+        button_start_y = self.height - 100
 
+        # 计算按钮之间的间距和起始X坐标
+        button_spacing = 40 * self.scale_factor
+        total_buttons_width = button_width * 2 + button_spacing
+        start_x = (self.width - total_buttons_width) // 2
+
+        # 重新开始按钮 - 左侧
         restart_button_rect = (
-            self.width // 2 - button_width // 2,
+            start_x,
             button_start_y,
             button_width,
             button_height,
@@ -973,9 +944,10 @@ class SnakeGame:
             is_hovered=restart_hover,
         )
 
+        # 返回主菜单按钮 - 右侧
         menu_button_rect = (
-            self.width // 2 - button_width // 2,
-            button_start_y + button_height + 20,
+            start_x + button_width + button_spacing,
+            button_start_y,
             button_width,
             button_height,
         )
@@ -1068,15 +1040,28 @@ class Game:
 
             pg.display.flip()
             self.clock.tick(60)
+        else:
+            # 摄像头读取失败时给提示而不是卡死/崩溃
+            self.screen.fill((20, 20, 20))
+            msg = self.snake_game.font_medium.render(
+                "摄像头不可用，请检查设备后重试", True, (255, 80, 80)
+            )
+            self.screen.blit(
+                msg,
+                (
+                    self.screen.get_width() // 2 - msg.get_width() // 2,
+                    self.screen.get_height() // 2 - msg.get_height() // 2,
+                ),
+            )
+            pg.display.flip()
+            self.clock.tick(10)
 
     def cv2_to_pygame(self, cv2_img):
-        """将OpenCV图像转换为Pygame表面"""
         rgb_img = cv2.cvtColor(cv2_img, cv2.COLOR_BGR2RGB)
         rotated_img = cv2.transpose(rgb_img)
         return pg.surfarray.make_surface(rotated_img)
 
     def get_finger_positions(self, landmarks):
-        """获取食指和拇指坐标"""
         index_pos = None
         thumb_pos = None
 
@@ -1098,7 +1083,6 @@ class Game:
         return index_pos, thumb_pos
 
     def handle_keyboard(self, event):
-        """处理键盘输入"""
         if event.key == pg.K_q:
             self.quit = True
         elif event.key == pg.K_r and self.game_state == "game_over":
@@ -1120,7 +1104,6 @@ class Game:
             print(f"捏合阈值调整为: {self.snake_game.pinch_threshold}")
 
     def handle_game_states(self, index_pos, thumb_pos, mouse_pos, mouse_click):
-        """处理不同的游戏状态"""
         if self.game_state == "start_screen":
             buttons_clicked = self.snake_game.draw_start_screen(
                 self.screen, index_pos, thumb_pos, mouse_pos, mouse_click
@@ -1128,12 +1111,11 @@ class Game:
 
             for button in buttons_clicked:
                 if button == "start":
+                    self.snake_game.current_level = 1
+                    self.snake_game.reset_game()
                     self.game_state = "playing"
 
         elif self.game_state == "playing":
-            # 修改通关条件：不再基于分数，而是基于关卡和食物计数
-            # 通关条件在update方法中处理，当第5关吃到5个食物时会调用gamepass()
-
             if not self.snake_game.game_over:
                 self.snake_game.update(index_pos, thumb_pos)
                 self.snake_game.draw(self.screen, index_pos)
@@ -1144,8 +1126,11 @@ class Game:
                     self.snake_game.current_question = (
                         self.snake_game.question_manager.get_random_question()
                     )
-                    self.snake_game.revive_in_progress = True
-                    self.game_state = "revive_question"
+                    if self.snake_game.current_question is None:
+                        self.game_state = "game_over"
+                    else:
+                        self.snake_game.revive_in_progress = True
+                        self.game_state = "revive_question"
                 else:
                     self.game_state = "game_over"
 
@@ -1156,7 +1141,6 @@ class Game:
 
             for button in buttons_clicked:
                 if button == "menu":
-
                     self.snake_game.current_level = 1
                     self.snake_game.reset_game()
                     self.game_state = "start_screen"
@@ -1172,14 +1156,9 @@ class Game:
                 ):
                     self.snake_game.revive_player()
                     self.game_state = "playing"
-
                     self.snake_game.current_revive_chances -= 1
-                    print("回答正确! 已复活。")
                 else:
-                    print(
-                        f"回答错误! 剩余复活次数: {self.snake_game.current_revive_chances}"
-                    )
-
+                    self.snake_game.revive_in_progress = False
                     self.game_state = "game_over"
 
         elif self.game_state == "game_over":
@@ -1193,6 +1172,8 @@ class Game:
                     self.snake_game.reset_game()
                     self.game_state = "playing"
                 elif button == "menu":
+                    self.snake_game.current_level = 1
+                    self.snake_game.reset_game()
                     self.game_state = "start_screen"
 
     def __del__(self):
@@ -1202,7 +1183,13 @@ class Game:
 def main():
     scale_factor = 1.5
 
-    game = Game(scale_factor=scale_factor)
+    try:
+        game = Game(scale_factor=scale_factor)
+    except ValueError as e:
+        print(f"启动失败: {e}")
+        print("请确认摄像头已连接且未被其他程序占用，可用摄像头见 camera_find.py")
+        pg.quit()
+        return
 
     print("贪吃蛇游戏说明:")
     print("- 移动食指来控制蛇头")
@@ -1211,6 +1198,7 @@ def main():
     print("- 避免撞到边界、自己和蓝色障碍物")
     print("- 游戏共有5关，难度递增")
     print("- 每吃5个食物进入下一关")
+    print("- 每局有3次答题复活机会，答对复活，答错结束本局")
     print(f"- 当前放大系数: {scale_factor}")
     print(f"- 捏合阈值: {game.snake_game.pinch_threshold}")
 
